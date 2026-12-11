@@ -2,7 +2,7 @@
 
 Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch).
 
-Status: M3 done (topics with keywords). Next: names from a local LLM. Not an official publication of the Swiss Parliament.
+Status: M4 done (topics named by a local LLM). Next: the API. Not an official publication of the Swiss Parliament.
 
 ## Run
 
@@ -14,6 +14,7 @@ uv run python -m parliament_topics.data   # ~2 min: all Motionen since 2019
 uv run python -m parliament_topics.embed embeddinggemma-2   # ~1h45 on a laptop CPU
 uv run python -m parliament_topics.embed e5-base            # ~40 min
 uv run python -m parliament_topics.topics --model embeddinggemma-2 --random-state 2   # ~1 min
+uv run python -m parliament_topics.label   # ~20 min: names the topics of the active run
 ```
 
 Embedding saves every 256 Motionen: if it stops, run it again and it continues. Each topics call stores one run (parameters, metrics, topics, assignments). The API will serve the run marked active: `UPDATE runs SET is_active = (id = 6)`.
@@ -56,6 +57,26 @@ The largest topics of the active run (Gemma, seed 2), with their c-TF-IDF keywor
 | 138 | mieter, mieterinnen, mieten, vermieter, rpg |
 | 138 | armee, verteidigungsfähigkeit, verteidigung, schweizer, sicherheit |
 
+**Labels.** Qwen3-1.7B (bfloat16, on the CPU) reads each topic's keywords and the titles of the 8 Motionen closest to its centre, and answers with a description and a label. All 54 answers were valid JSON.
+
+| keywords (c-TF-IDF) | LLM label |
+|---|---|
+| personen, asyl, schutzstatus | Asylum Policy |
+| kvg, versicherten, prämien | Health Care Transparency and Fair Pricing |
+| mieter, mieterinnen, mieten | Rent Regulation and Tenant Protection |
+| ahv, rente, säule | Pension and Social Security Reform |
+| wolf, wölfe, arten | Wolf Management |
+| gotthard, transitverkehr, gewicht | Alpine Tunnel and National Highway Tolls |
+| grenzgängerinnen, grenzgänger, tessin | Migration and Integration ✗ |
+| landwirtschaft, lebensmittel, agrarpolitik | Agrarpolitik und Nahrungsmittelproduktion ✗ |
+
+Most labels are better than the keywords, but not all: the cross-border commuters from Italy became "Migration and Integration", and 2 of 54 labels stayed German. What made the prompt work:
+
+- **Description first, label second.** Asked for the label first, the model gave German labels ("Asylverfahren") for half the topics tried. It writes left to right, so a label written after an English sentence sums up that sentence.
+- **No example label.** An example in the prompt ("Public transport funding") turned up as the label of the pension topic.
+- **Ask for neutrality.** Without it, a topic of Motionen for transit zones and lower protection quotas was described as asking for "a more humane and fair asylum policy".
+- **Distinct titles.** Identical Motionen otherwise took two of the example slots.
+
 ## Plan
 
 1. **Data:** Motionen since 2019 into Postgres, with the official policy areas for evaluation.
@@ -73,4 +94,5 @@ The largest topics of the active run (Gemma, seed 2), with their c-TF-IDF keywor
 - **Matryoshka embeddings:** EmbeddingGemma 2 was trained so the first 256 of its 768 numbers carry almost all the meaning. Cut, then rescale to length 1.
 - **Topics without choosing their number:** UMAP keeps each Motion's neighbours close in 5 dimensions, HDBSCAN finds the dense groups and leaves the rest as noise. Only the smallest topic size is set.
 - **c-TF-IDF:** each topic's Motionen are glued into one document, and TF-IDF across topics finds the words that set it apart. Words in more than 30% of all Motionen ("der", "Bundesrat", "beauftragt") are dropped instead of using a German stop-word list.
+- **An LLM only for naming:** the topics come from embeddings and clustering; the LLM is called once per topic (54 calls), not per Motion, so a small local model is enough.
 - **Free evaluation data:** the parliament tags each Motion with policy areas. Topics found without labels can be checked against them.

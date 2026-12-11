@@ -12,6 +12,7 @@ dependencies = [
     "torch>=2.4",
     # EmbeddingGemma 2 loads its image and video processors even for text.
     "torchvision>=0.20",
+    "transformers>=4.56",
     "umap-learn>=0.5",
 ]
 
