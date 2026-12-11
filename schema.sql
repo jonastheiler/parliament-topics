@@ -21,7 +21,7 @@ CREATE TABLE motions (
 CREATE TABLE embeddings (
   motion_id text REFERENCES motions,
   model     text,
-  vector    vector(256),                   -- pgvector columns have one fixed size
+  vector    vector,                        -- no fixed size: each model keeps its own
   PRIMARY KEY (motion_id, model)
 );
 
@@ -41,7 +41,7 @@ CREATE TABLE topics (
   label       text,
   description text,
   keywords    text[],
-  centroid    vector(256),                 -- new texts join the nearest centroid
+  centroid    vector,                      -- new texts join the nearest centroid
   PRIMARY KEY (run_id, id)
 );
 

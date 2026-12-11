@@ -93,6 +93,16 @@ def to_row(record: dict) -> dict:
     }
 
 
+def document(title: str, text: str, reason: str) -> str:
+    """The text a Motion is embedded as: title, request and reasons."""
+    return "\n\n".join(part for part in (title, text, reason) if part)
+
+
+def to_pgvector(vector) -> str:
+    """pgvector's text format, '[0.1,0.2,...]', so no extra adapter package is needed."""
+    return "[" + ",".join(str(float(x)) for x in vector) + "]"
+
+
 def validate(rows: list[dict]) -> None:
     """Fail loudly instead of silently storing bad data."""
     problems = []

@@ -2,7 +2,7 @@
 
 Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch).
 
-Status: M1 done (data in Postgres). Not an official publication of the Swiss Parliament.
+Status: M3 done (topics with keywords). Next: names from a local LLM. Not an official publication of the Swiss Parliament.
 
 ## Run
 
@@ -10,19 +10,67 @@ Needs [uv](https://docs.astral.sh/uv/), Docker and a key for the parliament's AP
 
 ```sh
 docker compose up -d                      # Postgres with pgvector, tables from schema.sql
-uv run python -m parliament_topics.data   # ~1 min: all Motionen since 2019
+uv run python -m parliament_topics.data   # ~2 min: all Motionen since 2019
+uv run python -m parliament_topics.embed embeddinggemma-2   # ~1h45 on a laptop CPU
+uv run python -m parliament_topics.embed e5-base            # ~40 min
+uv run python -m parliament_topics.topics --model embeddinggemma-2 --random-state 2   # ~1 min
 ```
+
+Embedding saves every 256 Motionen: if it stops, run it again and it continues. Each topics call stores one run (parameters, metrics, topics, assignments). The API will serve the run marked active: `UPDATE runs SET is_active = (id = 6)`.
+
+## Results
+
+4,772 Motionen with text, 2019–2026.
+
+**Embeddings.** For each Motion, how many of its 10 nearest neighbours share at least one official policy area with it:
+
+| model | dims | time (laptop CPU) | nearest 10 | random 10 |
+|---|---|---|---|---|
+| EmbeddingGemma 2 | 256 | 104 min | 0.971 | 0.336 |
+| multilingual-e5-base | 768 | 39 min | 0.941 | 0.335 |
+
+Gemma's neighbours miss a shared area half as often (3% vs 6%), with a third of the dimensions. Both numbers are flattered: 528 pairs of Motionen have the same text (resubmitted after being written off, or filed in both councils), and a twin is always the nearest neighbour.
+
+**Topics.** UMAP to 5 dimensions (15 neighbours), HDBSCAN with at least 20 Motionen per topic, three random seeds per model (mean, range):
+
+| model | topics | noise | policy purity | keyword diversity |
+|---|---|---|---|---|
+| EmbeddingGemma 2 | 53 | 24% (22–26) | 0.905 (0.88–0.92) | 0.90 |
+| multilingual-e5-base | 42 | 40% (39–41) | 0.907 (0.89–0.92) | 0.89 |
+
+- *Noise:* share of Motionen in no topic.
+- *Policy purity:* in each topic, the share of Motionen tagged with its most common policy area. The same topic sizes filled at random score 0.30.
+- *Keyword diversity:* share of distinct words among all topics' top 10.
+
+Both models make equally clean topics, but Gemma places 16 points more Motionen in one. The seed alone moves purity by up to 0.04, so a single run per model would not settle the comparison.
+
+The largest topics of the active run (Gemma, seed 2), with their c-TF-IDF keywords:
+
+| Motionen | keywords |
+|---|---|
+| 320 | personen, asyl, schutzstatus, sem, flüchtlinge |
+| 242 | co2, strom, energien, anlagen, energie |
+| 208 | landwirtschaft, lebensmittel, agrarpolitik, produkte, schweizer |
+| 206 | kvg, versicherten, prämien, leistungen, krankenversicherung |
+| 173 | ki, digitale, daten, digitalen, plattformen |
+| 138 | mieter, mieterinnen, mieten, vermieter, rpg |
+| 138 | armee, verteidigungsfähigkeit, verteidigung, schweizer, sicherheit |
 
 ## Plan
 
 1. **Data:** Motionen since 2019 into Postgres, with the official policy areas for evaluation.
-2. **Embeddings:** EmbeddingGemma 2, cut to 256 dimensions, against multilingual-e5 as a baseline. Stored once per model and reused by every run.
+2. **Embeddings:** EmbeddingGemma 2, cut to 256 dimensions, against multilingual-e5-base as a baseline. Stored once per model and reused by every run.
 3. **Topics:** UMAP and HDBSCAN on the embeddings, keywords per topic with c-TF-IDF. Each run stores its parameters, metrics and results.
 4. **Labels:** a small local LLM names each topic from its keywords and example motions.
 5. **API:** FastAPI over the active run: topics, their motions, and a topic for new text.
 6. **UI:** topics, their keywords and how often they come up over time.
+7. **Dataset:** publish the Motionen with their topics, labels and embeddings on Hugging Face. First check the parliament's terms of use for reusing the texts.
 
 ## Key ideas
 
 - **The database is the pipeline's memory:** raw input, cached embeddings, run parameters and results sit in one place, linked by keys. Every result can be traced to the run and data that made it.
+- **Instruction prefixes:** both embedding models were trained with a task prefix. Clustering compares texts of the same kind, so every Motion gets the same one (`task: clustering | query: ` for Gemma, `query: ` for e5).
+- **Matryoshka embeddings:** EmbeddingGemma 2 was trained so the first 256 of its 768 numbers carry almost all the meaning. Cut, then rescale to length 1.
+- **Topics without choosing their number:** UMAP keeps each Motion's neighbours close in 5 dimensions, HDBSCAN finds the dense groups and leaves the rest as noise. Only the smallest topic size is set.
+- **c-TF-IDF:** each topic's Motionen are glued into one document, and TF-IDF across topics finds the words that set it apart. Words in more than 30% of all Motionen ("der", "Bundesrat", "beauftragt") are dropped instead of using a German stop-word list.
 - **Free evaluation data:** the parliament tags each Motion with policy areas. Topics found without labels can be checked against them.

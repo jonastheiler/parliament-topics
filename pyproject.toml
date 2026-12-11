@@ -7,6 +7,12 @@ requires-python = ">=3.12"
 dependencies = [
     "psycopg[binary]>=3.2",
     "requests>=2.32",
+    "scikit-learn>=1.5",
+    "sentence-transformers>=5.0",
+    "torch>=2.4",
+    # EmbeddingGemma 2 loads its image and video processors even for text.
+    "torchvision>=0.20",
+    "umap-learn>=0.5",
 ]
 
 [dependency-groups]
@@ -14,6 +20,16 @@ dev = [
     "pytest>=8.2",
     "ruff>=0.6",
 ]
+
+# The default torch wheel on Linux bundles CUDA (several GB). Embedding runs on a CPU.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [build-system]
 requires = ["uv_build>=0.9,<0.10"]

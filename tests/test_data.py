@@ -1,6 +1,6 @@
 import pytest
 
-from parliament_topics.data import clean_html, to_row, validate
+from parliament_topics.data import clean_html, document, to_pgvector, to_row, validate
 
 RECORD = {
     "number": "26.3484",
@@ -45,3 +45,11 @@ def test_validate_rejects_duplicates():
     row = to_row(RECORD)
     with pytest.raises(ValueError, match="duplicate"):
         validate([row, row])
+
+
+def test_document_skips_empty_parts():
+    assert document("Titel", "Text", "") == "Titel\n\nText"
+
+
+def test_to_pgvector():
+    assert to_pgvector([0.5, -1.0]) == "[0.5,-1.0]"
