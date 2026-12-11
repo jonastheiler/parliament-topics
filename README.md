@@ -2,7 +2,7 @@
 
 Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch).
 
-Status: M4 done (topics named by a local LLM). Next: the API. Not an official publication of the Swiss Parliament.
+Status: M5 done (REST API). Next: a small UI. Not an official publication of the Swiss Parliament.
 
 ## Run
 
@@ -15,6 +15,7 @@ uv run python -m parliament_topics.embed embeddinggemma-2   # ~1h45 on a laptop 
 uv run python -m parliament_topics.embed e5-base            # ~40 min
 uv run python -m parliament_topics.topics --model embeddinggemma-2 --random-state 2   # ~1 min
 uv run python -m parliament_topics.label   # ~20 min: names the topics of the active run
+uv run uvicorn parliament_topics.api:app    # API, docs at http://127.0.0.1:8000/docs
 ```
 
 Embedding saves every 256 Motionen: if it stops, run it again and it continues. Each topics call stores one run (parameters, metrics, topics, assignments). The API will serve the run marked active: `UPDATE runs SET is_active = (id = 6)`.
@@ -77,6 +78,22 @@ Most labels are better than the keywords, but not all: the cross-border commuter
 - **Ask for neutrality.** Without it, a topic of Motionen for transit zones and lower protection quotas was described as asking for "a more humane and fair asylum policy".
 - **Distinct titles.** Identical Motionen otherwise took two of the example slots.
 
+## API
+
+| endpoint | returns |
+|---|---|
+| `GET /topics` | topics of the active run: label, description, keywords, size |
+| `GET /topics/{id}/motions` | a topic's newest Motionen, linked to parlament.ch (`-1` = noise) |
+| `GET /topics/{id}/trend` | Motionen per year |
+| `POST /classify` | the three topics whose centre is closest to a new text |
+
+```
+POST /classify {"text": "Der Wolf reisst immer mehr Schafe. Die Kantone sollen Wölfe einfacher abschiessen dürfen."}
+→ Wolf Management 0.86, Animal Welfare and Protection 0.84, Federal Administration Reform 0.83
+```
+
+The first `/classify` loads EmbeddingGemma 2 (~4 s), later calls take ~0.2 s. The similarities sit close together (0.83–0.92) because all Motionen share a common direction in embedding space, and broad topics like the federal budget lie near the middle of all of them. The ranking is what counts, not the number.
+
 ## Plan
 
 1. **Data:** Motionen since 2019 into Postgres, with the official policy areas for evaluation.
@@ -95,4 +112,5 @@ Most labels are better than the keywords, but not all: the cross-border commuter
 - **Topics without choosing their number:** UMAP keeps each Motion's neighbours close in 5 dimensions, HDBSCAN finds the dense groups and leaves the rest as noise. Only the smallest topic size is set.
 - **c-TF-IDF:** each topic's Motionen are glued into one document, and TF-IDF across topics finds the words that set it apart. Words in more than 30% of all Motionen ("der", "Bundesrat", "beauftragt") are dropped instead of using a German stop-word list.
 - **An LLM only for naming:** the topics come from embeddings and clustering; the LLM is called once per topic (54 calls), not per Motion, so a small local model is enough.
+- **Serving a run, not a model:** the API reads results and centroids from Postgres. Only `/classify` needs a model, to embed the new text; finding its topic is one pgvector query.
 - **Free evaluation data:** the parliament tags each Motion with policy areas. Topics found without labels can be checked against them.

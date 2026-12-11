@@ -11,6 +11,7 @@ Motion's nearest neighbours share a policy area with it, compared with random Mo
 import argparse
 import time
 
+import numpy as np
 import psycopg
 import torch
 from sentence_transformers import SentenceTransformer
@@ -62,28 +63,38 @@ WHERE e.model = %(model)s
 """
 
 
-def embed(conn: psycopg.Connection, key: str) -> None:
+def load(key: str) -> SentenceTransformer:
     spec = MODELS[key]
+    # float32: EmbeddingGemma 2 ships in bfloat16, which is ~3x slower on this CPU,
+    # and float16 would return NaN.
+    return SentenceTransformer(
+        spec["name"], config_kwargs=spec["config"], model_kwargs={"dtype": torch.float32}
+    )
+
+
+def encode(model: SentenceTransformer, key: str, texts: list[str]) -> np.ndarray:
+    """Unit-length vectors, with the model's prefix and size. Used for Motionen and queries."""
+    spec = MODELS[key]
+    return model.encode(
+        texts,
+        prompt=spec["prefix"],
+        truncate_dim=spec["dim"],
+        normalize_embeddings=True,  # unit length again after cutting
+        batch_size=4,  # long texts in float32: small batches keep memory low
+    )
+
+
+def embed(conn: psycopg.Connection, key: str) -> None:
     rows = conn.execute(MISSING, (key,)).fetchall()
     if not rows:
         print(f"{key}: every Motion already has a vector")
         return
 
-    # float32: EmbeddingGemma 2 ships in bfloat16, which is ~3x slower on this CPU,
-    # and float16 would return NaN.
-    model = SentenceTransformer(
-        spec["name"], config_kwargs=spec["config"], model_kwargs={"dtype": torch.float32}
-    )
+    model = load(key)
     start = time.perf_counter()
     for i in range(0, len(rows), CHUNK):
         chunk = rows[i : i + CHUNK]
-        vectors = model.encode(
-            [document(title, text, reason) for _, title, text, reason in chunk],
-            prompt=spec["prefix"],
-            truncate_dim=spec["dim"],
-            normalize_embeddings=True,  # unit length again after cutting
-            batch_size=4,  # long texts in float32: small batches keep memory low
-        )
+        vectors = encode(model, key, [document(t, x, r) for _, t, x, r in chunk])
         data = [(row[0], key, to_pgvector(v)) for row, v in zip(chunk, vectors, strict=True)]
         conn.cursor().executemany(INSERT, data)
         conn.commit()

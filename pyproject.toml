@@ -5,6 +5,7 @@ description = "Topic modeling of Swiss Parliament Motionen, stored in Postgres, 
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115",
     "psycopg[binary]>=3.2",
     "requests>=2.32",
     "scikit-learn>=1.5",
@@ -14,10 +15,12 @@ dependencies = [
     "torchvision>=0.20",
     "transformers>=4.56",
     "umap-learn>=0.5",
+    "uvicorn>=0.32",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.27",
     "pytest>=8.2",
     "ruff>=0.6",
 ]
