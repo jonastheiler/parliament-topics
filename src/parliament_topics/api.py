@@ -1,7 +1,7 @@
 """REST API over the active topic run.
 
     uv run uvicorn parliament_topics.api:app
-    open http://127.0.0.1:8000/docs
+    open http://127.0.0.1:8000 (UI) or http://127.0.0.1:8000/docs (API)
 
 Every query reads the run marked active in the runs table, so switching to another run is
 one UPDATE in the database, with no restart.
@@ -9,9 +9,11 @@ one UPDATE in the database, with no restart.
 
 from datetime import date
 from functools import cache
+from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field
 
@@ -77,6 +79,12 @@ def url(number: str) -> str:
 def embedder(key: str):
     """Load the embedding model once, on the first /classify call, not at startup."""
     return load(key)
+
+
+@app.get("/", include_in_schema=False)
+def ui():
+    """The UI: one static page that calls the endpoints below."""
+    return FileResponse(Path(__file__).with_name("ui.html"))
 
 
 @app.get("/topics", response_model=list[Topic])

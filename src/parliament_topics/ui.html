@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>parliament-topics</title>
+<style>
+  :root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --surface-2: #f4f4f4;
+    --line: #e2e2e2;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    font-family: system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-1: #191919;
+      --surface-2: #242424;
+      --line: #3a3a3a;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --series-1: #338ced;
+    }
+  }
+  body { margin: 0; background: var(--surface-1); color: var(--text-primary); }
+  header { padding: 16px 24px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 20px; }
+  .muted { color: var(--text-secondary); font-size: 14px; }
+  main { display: grid; grid-template-columns: 320px 1fr; height: calc(100vh - 70px); }
+  nav { overflow-y: auto; border-right: 1px solid var(--line); }
+  nav button {
+    display: block; width: 100%; text-align: left; padding: 10px 16px; border: 0;
+    border-bottom: 1px solid var(--line); background: none; color: inherit; cursor: pointer;
+    font: inherit;
+  }
+  nav button:hover, nav button[aria-current="true"] { background: var(--surface-2); }
+  nav .count { float: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+  section { overflow-y: auto; padding: 16px 24px; }
+  h2 { margin: 0 0 4px; font-size: 18px; }
+  h3 { margin: 24px 0 8px; font-size: 15px; }
+  .keywords { color: var(--text-secondary); font-size: 14px; }
+  textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; }
+  .matches button { margin: 8px 8px 0 0; font: inherit; cursor: pointer; }
+  ul.motions { padding-left: 18px; }
+  ul.motions li { margin-bottom: 6px; }
+  a { color: inherit; }
+  svg text { fill: var(--text-secondary); font-size: 12px; }
+  svg .bar { fill: var(--series-1); pointer-events: none; }
+  #topic h2 { margin-top: 24px; }
+  svg .band:hover + .bar, svg .band:focus + .bar { opacity: 0.75; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Topics in Swiss Parliament Motionen since 2019</h1>
+  <div class="muted">Found by clustering, named by a local LLM. Not an official publication
+    of the Swiss Parliament.</div>
+</header>
+<main>
+  <nav id="topics" aria-label="Topics"></nav>
+  <section>
+    <h3 style="margin-top: 0">Which topic fits your text?</h3>
+    <textarea id="text" rows="3" placeholder="Der Bundesrat wird beauftragt, ..."></textarea>
+    <button id="classify">Find topic</button>
+    <div id="matches" class="matches"></div>
+    <div id="topic"></div>
+  </section>
+</main>
+<script>
+const FIRST_YEAR = 2019;  // the data starts in 2019
+const topicsById = {};
+
+async function api(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+// Build elements with textContent, so titles from the data can never inject HTML.
+function el(tag, text, attrs = {}) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  return node;
+}
+
+async function loadTopics() {
+  const nav = document.getElementById("topics");
+  for (const topic of await api("/topics")) {
+    topicsById[topic.id] = topic;
+    const button = el("button", "", { "data-id": topic.id });
+    button.append(el("span", topic.motions, { class: "count" }), topic.label ?? `Topic ${topic.id}`);
+    button.onclick = () => showTopic(topic.id);
+    nav.append(button);
+  }
+  showTopic(Number(nav.firstChild.dataset.id));
+}
+
+async function showTopic(id) {
+  const topic = topicsById[id];
+  document.querySelectorAll("nav button").forEach(b =>
+    b.setAttribute("aria-current", String(Number(b.dataset.id) === id)));
+  const [trend, motions] = await Promise.all([
+    api(`/topics/${id}/trend`), api(`/topics/${id}/motions?limit=15`),
+  ]);
+  const box = document.getElementById("topic");
+  box.replaceChildren(
+    el("h2", topic.label ?? `Topic ${id}`),
+    el("p", topic.description ?? ""),
+    el("div", `Keywords: ${topic.keywords.join(", ")}`, { class: "keywords" }),
+    el("h3", `Motionen per year (${topic.motions} in total)`),
+    chart(trend),
+    el("div", `By submission date. ${new Date().getFullYear()} up to the last data fetch.`,
+       { class: "muted" }),
+    el("h3", "Newest Motionen"),
+    motionList(motions),
+  );
+}
+
+function motionList(motions) {
+  const list = el("ul", undefined, { class: "motions" });
+  for (const m of motions) {
+    const item = el("li");
+    item.append(el("a", m.title, { href: m.url, target: "_blank", rel: "noopener" }),
+                el("span", ` · ${m.submitted}${m.party ? " · " + m.party : ""}`, { class: "muted" }));
+    list.append(item);
+  }
+  return list;
+}
+
+// One series of bars: <= 24px wide, 4px rounded top, square at the baseline.
+function chart(trend) {
+  const counts = Object.fromEntries(trend.map(t => [t.year, t.motions]));
+  const years = [];
+  for (let y = FIRST_YEAR; y <= new Date().getFullYear(); y++) years.push(y);
+  const values = years.map(y => counts[y] ?? 0);
+  const max = Math.max(...values);
+  const width = 480, height = 170, top = 20, base = 140;
+  const band = width / years.length, barWidth = Math.min(24, band * 0.6);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  svg.setAttribute("style", "max-width: 560px; width: 100%");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", years.map((y, i) => `${y}: ${values[i]}`).join(", "));
+  const add = (tag, attrs, text) => {
+    const node = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    if (text !== undefined) node.textContent = text;
+    svg.append(node);
+    return node;
+  };
+  years.forEach((year, i) => {
+    const h = max ? (values[i] / max) * (base - top) : 0;
+    const x = i * band + (band - barWidth) / 2, y = base - h, r = Math.min(4, h);
+    // A transparent band wider than the bar: an easy hover target with a tooltip.
+    const hit = add("rect", { class: "band", x: i * band, y: top, width: band,
+                              height: base - top, fill: "transparent", tabindex: 0 });
+    hit.append(Object.assign(document.createElementNS(ns, "title"),
+                             { textContent: `${year}: ${values[i]} Motionen` }));
+    if (h > 0) add("path", { class: "bar", d: `M${x},${base} V${y + r} Q${x},${y} ${x + r},${y}
+      H${x + barWidth - r} Q${x + barWidth},${y} ${x + barWidth},${y + r} V${base} Z` });
+    add("text", { x: i * band + band / 2, y: base + 18, "text-anchor": "middle" }, year);
+    if (values[i] === max && max > 0)  // label only the peak
+      add("text", { x: i * band + band / 2, y: y - 6, "text-anchor": "middle" }, values[i]);
+  });
+  add("line", { x1: 0, x2: width, y1: base, y2: base, stroke: "var(--line)", "stroke-width": 1 });
+  return svg;
+}
+
+document.getElementById("classify").onclick = async () => {
+  const text = document.getElementById("text").value;
+  const box = document.getElementById("matches");
+  if (text.length < 20) { box.textContent = "Please write at least 20 characters."; return; }
+  box.textContent = "Embedding the text ...";
+  const matches = await api("/classify", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+  box.replaceChildren(...matches.map(m => {
+    const button = el("button", `${m.label} (${m.similarity.toFixed(2)})`);
+    button.onclick = () => showTopic(m.topic);
+    return button;
+  }));
+};
+
+loadTopics();
+</script>
+</body>
+</html>

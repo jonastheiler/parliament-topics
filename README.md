@@ -2,7 +2,7 @@
 
 Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch).
 
-Status: M5 done (REST API). Next: a small UI. Not an official publication of the Swiss Parliament.
+Status: M6 done (UI). Next: publish the data set, after checking the terms of use. Not an official publication of the Swiss Parliament.
 
 ## Run
 
@@ -15,7 +15,7 @@ uv run python -m parliament_topics.embed embeddinggemma-2   # ~1h45 on a laptop 
 uv run python -m parliament_topics.embed e5-base            # ~40 min
 uv run python -m parliament_topics.topics --model embeddinggemma-2 --random-state 2   # ~1 min
 uv run python -m parliament_topics.label   # ~20 min: names the topics of the active run
-uv run uvicorn parliament_topics.api:app    # API, docs at http://127.0.0.1:8000/docs
+uv run uvicorn parliament_topics.api:app    # UI at http://127.0.0.1:8000, API docs at /docs
 ```
 
 Embedding saves every 256 Motionen: if it stops, run it again and it continues. Each topics call stores one run (parameters, metrics, topics, assignments). The API will serve the run marked active: `UPDATE runs SET is_active = (id = 6)`.
@@ -77,6 +77,12 @@ Most labels are better than the keywords, but not all: the cross-border commuter
 - **No example label.** An example in the prompt ("Public transport funding") turned up as the label of the pension topic.
 - **Ask for neutrality.** Without it, a topic of Motionen for transit zones and lower protection quotas was described as asking for "a more humane and fair asylum policy".
 - **Distinct titles.** Identical Motionen otherwise took two of the example slots.
+
+## UI
+
+One static page (`ui.html`, no framework or chart library) that calls the API: the topics by size, a topic's description, keywords, Motionen per year and newest Motionen, and a box that finds the topic for your own text. It follows the system's light or dark mode.
+
+![The UI with the asylum topic: Motionen per year rise from 8 in 2019 to 75 in 2026](docs/ui.png)
 
 ## API
 
