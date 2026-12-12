@@ -4,6 +4,8 @@ Find the topics in Swiss Parliament Motionen without labels, name them with a lo
 
 Status: M6 done (UI). Next: publish the data set, after checking the terms of use. Not an official publication of the Swiss Parliament.
 
+![The UI with the asylum topic: Motionen per year rise from 8 in 2019 to 75 in 2026](docs/ui.png)
+
 ## Run
 
 Needs [uv](https://docs.astral.sh/uv/), Docker and a key for the parliament's API, set as `PARL_API_KEY`.
@@ -82,9 +84,7 @@ The labels are short and sometimes broad ("Sicherheit", "Wirtschaft"), and a few
 
 ## UI
 
-One static page in German (`ui.html`, no framework or chart library) that calls the API: the topics by size, a topic's description, keywords, Motionen per year and newest Motionen, and a box that finds the topic for your own text. It follows the system's light or dark mode.
-
-![The UI with the asylum topic: Motionen per year rise from 8 in 2019 to 75 in 2026](docs/ui.png)
+One static page in German (`ui.html`, no framework or chart library) that calls the API: the topics by size, a topic's description, keywords, Motionen per year and newest Motionen, and a box that finds the topic for your own text. It follows the system's light or dark mode. The screenshot at the top shows it.
 
 ## API
 
