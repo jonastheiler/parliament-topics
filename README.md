@@ -1,6 +1,6 @@
 # parliament-topics
 
-Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch).
+Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch). Data, topic labels and UI are German, like the Motionen; code and docs are English.
 
 Status: M6 done (UI). Next: publish the data set, after checking the terms of use. Not an official publication of the Swiss Parliament.
 
@@ -58,29 +58,31 @@ The largest topics of the active run (Gemma, seed 2), with their c-TF-IDF keywor
 | 138 | mieter, mieterinnen, mieten, vermieter, rpg |
 | 138 | armee, verteidigungsfähigkeit, verteidigung, schweizer, sicherheit |
 
-**Labels.** Qwen3-1.7B (bfloat16, on the CPU) reads each topic's keywords and the titles of the 8 Motionen closest to its centre, and answers with a description and a label. All 54 answers were valid JSON.
+**Labels.** Qwen3-1.7B (bfloat16, on the CPU) reads each topic's keywords and the titles of the 8 Motionen closest to its centre, and answers in German, like the data, with a description and a label. All 54 answers were valid JSON.
 
 | keywords (c-TF-IDF) | LLM label |
 |---|---|
-| personen, asyl, schutzstatus | Asylum Policy |
-| kvg, versicherten, prämien | Health Care Transparency and Fair Pricing |
-| mieter, mieterinnen, mieten | Rent Regulation and Tenant Protection |
-| ahv, rente, säule | Pension and Social Security Reform |
-| wolf, wölfe, arten | Wolf Management |
-| gotthard, transitverkehr, gewicht | Alpine Tunnel and National Highway Tolls |
-| grenzgängerinnen, grenzgänger, tessin | Migration and Integration ✗ |
-| landwirtschaft, lebensmittel, agrarpolitik | Agrarpolitik und Nahrungsmittelproduktion ✗ |
+| personen, asyl, schutzstatus | Asyl |
+| kvg, versicherten, prämien | Gesundheitsversicherung |
+| mieter, mieterinnen, mieten | Mietpreis und Wohnraum |
+| ahv, rente, säule | Rentenversorgung |
+| wolf, wölfe, arten | Wolfspopulation |
+| gotthard, transitverkehr, gewicht | Transitverkehr |
+| grenzgängerinnen, grenzgänger, tessin | Grenzgänger |
+| landwirtschaft, lebensmittel, agrarpolitik | Agrarpolitik |
 
-Most labels are better than the keywords, but not all: the cross-border commuters from Italy became "Migration and Integration", and 2 of 54 labels stayed German. What made the prompt work:
+The labels are short and sometimes broad ("Sicherheit", "Wirtschaft"), and a few descriptions have grammar slips ("Abgeschaffung"): the limits of a 1.7B model. What made the prompt work:
 
-- **Description first, label second.** Asked for the label first, the model gave German labels ("Asylverfahren") for half the topics tried. It writes left to right, so a label written after an English sentence sums up that sentence.
+- **Stay in the data's language.** A first English version called the cross-border commuters from Italy "Migration and Integration" and left 2 of 54 labels German anyway. In German, both come out right.
+- **Description first, label second.** The model writes left to right, so the label sums up a sentence it has just written about the whole topic, not one Motion's title.
 - **No example label.** An example in the prompt ("Public transport funding") turned up as the label of the pension topic.
-- **Ask for neutrality.** Without it, a topic of Motionen for transit zones and lower protection quotas was described as asking for "a more humane and fair asylum policy".
+- **Ask for neutrality.** Without it, Motionen for transit zones and a cap on asylum requests were described as asking for "a more humane and fair asylum policy". Now: "Transitzonen für Asylverfahren und eine Obergrenze für Asylgesuche".
+- **Rules in code, not only in the prompt.** One answer used "ß" despite the request for Swiss spelling, so the code replaces it.
 - **Distinct titles.** Identical Motionen otherwise took two of the example slots.
 
 ## UI
 
-One static page (`ui.html`, no framework or chart library) that calls the API: the topics by size, a topic's description, keywords, Motionen per year and newest Motionen, and a box that finds the topic for your own text. It follows the system's light or dark mode.
+One static page in German (`ui.html`, no framework or chart library) that calls the API: the topics by size, a topic's description, keywords, Motionen per year and newest Motionen, and a box that finds the topic for your own text. It follows the system's light or dark mode.
 
 ![The UI with the asylum topic: Motionen per year rise from 8 in 2019 to 75 in 2026](docs/ui.png)
 
@@ -95,7 +97,7 @@ One static page (`ui.html`, no framework or chart library) that calls the API: t
 
 ```
 POST /classify {"text": "Der Wolf reisst immer mehr Schafe. Die Kantone sollen Wölfe einfacher abschiessen dürfen."}
-→ Wolf Management 0.86, Animal Welfare and Protection 0.84, Federal Administration Reform 0.83
+→ Wolfspopulation 0.86, Tierschutz 0.84, Bundesverwaltung 0.83
 ```
 
 The first `/classify` loads EmbeddingGemma 2 (~4 s), later calls take ~0.2 s. The similarities sit close together (0.83–0.92) because all Motionen share a common direction in embedding space, and broad topics like the federal budget lie near the middle of all of them. The ranking is what counts, not the number.

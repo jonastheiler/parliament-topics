@@ -5,7 +5,7 @@ from parliament_topics.label import parse, prompt
 
 def test_prompt_lists_keywords_and_titles():
     text = prompt(["strom", "netz"], ["Solarpflicht", "Netzausbau"])
-    assert "Keywords: strom, netz" in text
+    assert "Stichwörter: strom, netz" in text
     assert "- Solarpflicht\n- Netzausbau" in text
 
 

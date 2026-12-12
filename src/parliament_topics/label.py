@@ -4,7 +4,7 @@
     python -m parliament_topics.label --run 6
 
 The model sees a topic's c-TF-IDF keywords and the titles of its most typical Motionen,
-and answers with a one-sentence description and a short label.
+and answers in German with a one-sentence description and a short label.
 """
 
 import argparse
@@ -18,20 +18,23 @@ from parliament_topics.data import DATABASE_URL
 
 MODEL = "Qwen/Qwen3-1.7B"
 
-SYSTEM = "You summarize German political texts in English, neutrally."
+# German, like the data: the labels sit next to German keywords and titles, and a small
+# model names a topic better in the language it reads than while translating.
+SYSTEM = "Du fasst politische Texte sachlich und neutral zusammen, auf Schweizer Hochdeutsch \
+(ss statt ß)."
 
-PROMPT = """Keywords and typical titles of one topic in Swiss parliamentary motions (German):
+PROMPT = """Stichwörter und typische Titel eines Themas aus Motionen des Schweizer Parlaments:
 
-Keywords: {keywords}
+Stichwörter: {keywords}
 
-Typical motions:
+Typische Motionen:
 {titles}
 
-Describe the topic as a whole, not a single motion. Say what the motions ask for, without \
-judging it. Answer with JSON only, in English:
-{{"description": "<one sentence, at most 25 words>", "label": "<that topic in 2 to 5 words>"}}"""
+Beschreibe das Thema als Ganzes, nicht eine einzelne Motion. Sage, was die Motionen verlangen, \
+ohne es zu bewerten. Antworte nur mit JSON:
+{{"description": "<ein Satz, höchstens 25 Wörter>", "label": "<das Thema in 2 bis 5 Wörtern>"}}"""
 # The description comes first on purpose: the model writes left to right, so the label
-# then sums up an English sentence instead of the German keywords (which it tended to copy).
+# sums up a sentence it has just written about the whole topic.
 
 # Typical = closest to the topic's centre in embedding space (<=> is cosine distance).
 # Distinct titles: some Motionen were filed twice with the same text.
@@ -94,12 +97,17 @@ def main() -> None:
             except ValueError:  # no valid JSON: leave this topic unnamed, go on
                 print(f"{topic:>3}  no label, reply was: {reply!r}")
                 continue
+            # Swiss spelling (the prompt asks for it, but not every answer follows), and
+            # capitalized like a heading: "digitale Souveränität" -> "Digitale Souveränität".
+            label = answer["label"].replace("ß", "ss")
+            label = label[:1].upper() + label[1:]
+            description = answer["description"].replace("ß", "ss")
             conn.execute(
                 "UPDATE topics SET label = %s, description = %s WHERE run_id = %s AND id = %s",
-                (answer["label"], answer["description"], run, topic),
+                (label, description, run, topic),
             )
             conn.commit()  # topic by topic, so a stopped run keeps what it has
-            print(f"{topic:>3}  {answer['label']}  |  {', '.join(keywords[:4])}", flush=True)
+            print(f"{topic:>3}  {label}  |  {', '.join(keywords[:4])}", flush=True)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -56,16 +56,16 @@
 </head>
 <body>
 <header>
-  <h1>Topics in Swiss Parliament Motionen since 2019</h1>
-  <div class="muted">Found by clustering, named by a local LLM. Not an official publication
-    of the Swiss Parliament.</div>
+  <h1>Themen in den Motionen des Schweizer Parlaments seit 2019</h1>
+  <div class="muted">Durch Clustering gefunden, von einem lokalen LLM benannt. Keine offizielle
+    Publikation des Schweizer Parlaments.</div>
 </header>
 <main>
-  <nav id="topics" aria-label="Topics"></nav>
+  <nav id="topics" aria-label="Themen"></nav>
   <section>
-    <h3 style="margin-top: 0">Which topic fits your text?</h3>
+    <h3 style="margin-top: 0">Welches Thema passt zu Ihrem Text?</h3>
     <textarea id="text" rows="3" placeholder="Der Bundesrat wird beauftragt, ..."></textarea>
-    <button id="classify">Find topic</button>
+    <button id="classify">Thema finden</button>
     <div id="matches" class="matches"></div>
     <div id="topic"></div>
   </section>
@@ -93,7 +93,7 @@ async function loadTopics() {
   for (const topic of await api("/topics")) {
     topicsById[topic.id] = topic;
     const button = el("button", "", { "data-id": topic.id });
-    button.append(el("span", topic.motions, { class: "count" }), topic.label ?? `Topic ${topic.id}`);
+    button.append(el("span", topic.motions, { class: "count" }), topic.label ?? `Thema ${topic.id}`);
     button.onclick = () => showTopic(topic.id);
     nav.append(button);
   }
@@ -109,14 +109,14 @@ async function showTopic(id) {
   ]);
   const box = document.getElementById("topic");
   box.replaceChildren(
-    el("h2", topic.label ?? `Topic ${id}`),
+    el("h2", topic.label ?? `Thema ${id}`),
     el("p", topic.description ?? ""),
-    el("div", `Keywords: ${topic.keywords.join(", ")}`, { class: "keywords" }),
-    el("h3", `Motionen per year (${topic.motions} in total)`),
+    el("div", `Stichwörter: ${topic.keywords.join(", ")}`, { class: "keywords" }),
+    el("h3", `Motionen pro Jahr (${topic.motions} insgesamt)`),
     chart(trend),
-    el("div", `By submission date. ${new Date().getFullYear()} up to the last data fetch.`,
+    el("div", `Nach Einreichungsdatum. ${new Date().getFullYear()} bis zum letzten Datenabruf.`,
        { class: "muted" }),
-    el("h3", "Newest Motionen"),
+    el("h3", "Neueste Motionen"),
     motionList(motions),
   );
 }
@@ -175,14 +175,14 @@ function chart(trend) {
 document.getElementById("classify").onclick = async () => {
   const text = document.getElementById("text").value;
   const box = document.getElementById("matches");
-  if (text.length < 20) { box.textContent = "Please write at least 20 characters."; return; }
-  box.textContent = "Embedding the text ...";
+  if (text.length < 20) { box.textContent = "Bitte mindestens 20 Zeichen eingeben."; return; }
+  box.textContent = "Der Text wird eingebettet …";
   const matches = await api("/classify", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ text }),
   });
   box.replaceChildren(...matches.map(m => {
-    const button = el("button", `${m.label} (${m.similarity.toFixed(2)})`);
+    const button = el("button", `${m.label} (${m.similarity.toFixed(2).replace(".", ",")})`);
     button.onclick = () => showTopic(m.topic);
     return button;
   }));
