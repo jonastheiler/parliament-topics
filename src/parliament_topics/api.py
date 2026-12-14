@@ -22,6 +22,8 @@ from parliament_topics.embed import encode, load
 
 ACTIVE = "(SELECT id FROM runs WHERE is_active)"
 CURIA = "https://www.parlament.ch/de/ratsbetrieb/suche-curia-vista/geschaeft?AffairId="
+# The parliament's terms ask for exactly this source and a visible download date.
+SOURCE = "Parlamentsdienste der Bundesversammlung, Bern"
 
 app = FastAPI(
     title="parliament-topics",
@@ -58,6 +60,11 @@ class Text(BaseModel):
     )
 
 
+class Source(BaseModel):
+    source: str
+    downloaded: date
+
+
 class Match(BaseModel):
     topic: int
     label: str | None
@@ -85,6 +92,13 @@ def embedder(key: str):
 def ui():
     """The UI: one static page that calls the endpoints below."""
     return FileResponse(Path(__file__).with_name("ui.html"))
+
+
+@app.get("/source", response_model=Source)
+def source():
+    """Where the data comes from and when it was downloaded."""
+    downloaded = query("SELECT max(fetched_at)::date AS day FROM motions")[0]["day"]
+    return {"source": SOURCE, "downloaded": downloaded}
 
 
 @app.get("/topics", response_model=list[Topic])

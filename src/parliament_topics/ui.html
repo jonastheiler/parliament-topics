@@ -51,6 +51,7 @@
   svg text { fill: var(--text-secondary); font-size: 12px; }
   svg .bar { fill: var(--series-1); pointer-events: none; }
   #topic h2 { margin-top: 24px; }
+  #source { display: block; }
   svg .band:hover + .bar, svg .band:focus + .bar { opacity: 0.75; }
 </style>
 </head>
@@ -58,7 +59,7 @@
 <header>
   <h1>Themen in den Motionen des Schweizer Parlaments seit 2019</h1>
   <div class="muted">Durch Clustering gefunden, von einem lokalen LLM benannt. Keine offizielle
-    Publikation des Schweizer Parlaments.</div>
+    Publikation des Schweizer Parlaments. <span id="source"></span></div>
 </header>
 <main>
   <nav id="topics" aria-label="Themen"></nav>
@@ -114,7 +115,7 @@ async function showTopic(id) {
     el("div", `Stichwörter: ${topic.keywords.join(", ")}`, { class: "keywords" }),
     el("h3", `Motionen pro Jahr (${topic.motions} insgesamt)`),
     chart(trend),
-    el("div", `Nach Einreichungsdatum. ${new Date().getFullYear()} bis zum letzten Datenabruf.`,
+    el("div", `Nach Einreichungsdatum, bis zum Download der Daten.`,
        { class: "muted" }),
     el("h3", "Neueste Motionen"),
     motionList(motions),
@@ -188,6 +189,14 @@ document.getElementById("classify").onclick = async () => {
   }));
 };
 
+// The parliament's terms ask for the source and the download date to be visible.
+async function loadSource() {
+  const { source, downloaded } = await api("/source");
+  const day = new Date(downloaded).toLocaleDateString("de-CH");
+  document.getElementById("source").textContent = `Quelle: ${source}, heruntergeladen am ${day}.`;
+}
+
+loadSource();
 loadTopics();
 </script>
 </body>

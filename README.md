@@ -1,8 +1,8 @@
 # parliament-topics
 
-Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. The texts come from the parliament's open API (ws.parl.ch). Data, topic labels and UI are German, like the Motionen; code and docs are English.
+Find the topics in Swiss Parliament Motionen without labels, name them with a local LLM, and browse them through an API and a small UI. Input data, embeddings, runs and results all live in one Postgres database. Source: Parlamentsdienste der Bundesversammlung, Bern, via its open API (ws.parl.ch), downloaded on 9 December 2026. Data, topic labels and UI are German, like the Motionen; code and docs are English.
 
-Status: M6 done (UI). Next: publish the data set, after checking the terms of use. Not an official publication of the Swiss Parliament.
+Status: done (data, embeddings, topics, labels, API, UI). Not an official publication of the Swiss Parliament.
 
 ![The UI with the asylum topic: Motionen per year rise from 8 in 2019 to 75 in 2026](docs/ui.png)
 
@@ -93,6 +93,7 @@ One static page in German (`ui.html`, no framework or chart library) that calls 
 | `GET /topics` | topics of the active run: label, description, keywords, size |
 | `GET /topics/{id}/motions` | a topic's newest Motionen, linked to parlament.ch (`-1` = noise) |
 | `GET /topics/{id}/trend` | Motionen per year |
+| `GET /source` | the data's source and download date |
 | `POST /classify` | the three topics whose centre is closest to a new text |
 
 ```
@@ -110,7 +111,7 @@ The first `/classify` loads EmbeddingGemma 2 (~4 s), later calls take ~0.2 s. Th
 4. **Labels:** a small local LLM names each topic from its keywords and example motions.
 5. **API:** FastAPI over the active run: topics, their motions, and a topic for new text.
 6. **UI:** topics, their keywords and how often they come up over time.
-7. **Dataset:** publish the Motionen with their topics, labels and embeddings on Hugging Face. First check the parliament's terms of use for reusing the texts.
+7. **No published data set:** the parliament's terms give no open license and require written consent to reproduce its content, so the data stays local. The repo rebuilds it from the API.
 
 ## Key ideas
 
